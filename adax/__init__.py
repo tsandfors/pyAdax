@@ -51,14 +51,15 @@ class Adax:
 
     async def update(self):
         """Update data."""
-        if (
-            datetime.datetime.utcnow() - self._prev_request
-            < datetime.timedelta(seconds=RATE_LIMIT_SECONDS)
-            or self._write_task is not None
-        ):
-            _LOGGER.debug("Skip update due to rate limit")
-            return
         await self.fetch_rooms_info()
+
+    def _skip_read(self):
+        """Return True if a read would break the rate limit or delay a write."""
+        return (
+            self._write_task is not None
+            or datetime.datetime.utcnow() - self._prev_request
+            < datetime.timedelta(seconds=RATE_LIMIT_SECONDS)
+        )
 
     async def set_room_target_temperature(self, room_id, temperature, heating_enabled):
         """Set target temperature of the room.
@@ -181,6 +182,9 @@ class Adax:
         Return the rooms, or None if no new data was received. get_rooms()
         keeps returning the rooms from the last successful fetch.
         """
+        if self._skip_read():
+            _LOGGER.debug("Skip update due to rate limit")
+            return None
         try:
             response = await self._request(API_URL + "/rest/v1/content/?withEnergy=1", retry=1)
         except RateLimitError:
